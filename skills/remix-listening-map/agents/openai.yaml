@@ -1,0 +1,4 @@
+interface:
+  display_name: "Remix Listening Map"
+  short_description: "Build a portable Hebrew listening guide with chapters"
+  default_prompt: "$remix-listening-map ליצור מפת האזנה בעברית עם הסברים וקפיצות לחלקים בשיר."

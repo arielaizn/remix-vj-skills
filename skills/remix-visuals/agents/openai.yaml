@@ -1,0 +1,4 @@
+interface:
+  display_name: "Reactive VJ"
+  short_description: "Render synchronized Metal or portable visuals"
+  default_prompt: "$remix-visuals לבנות וידאו עם תנועת מצלמה לפי הקיק וצבע לפי חלקי השיר."

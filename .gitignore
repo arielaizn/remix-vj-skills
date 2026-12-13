@@ -1,0 +1,17 @@
+.venv*/
+.env*
+.DS_Store
+**/__pycache__/
+*.pyc
+.cache/
+projects/
+*.wav
+*.mp3
+*.webm
+*.mp4
+*.npy
+*.zip
+*.info.json
+*.log
+*.bin
+*.th

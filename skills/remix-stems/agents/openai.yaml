@@ -1,0 +1,4 @@
+interface:
+  display_name: "Remix Stems"
+  short_description: "Separate voices, drums, bass and accompaniment"
+  default_prompt: "$remix-stems להפריד את ההקלטות ולבדוק את איכות ערוצי השירה."

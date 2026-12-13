@@ -1,0 +1,4 @@
+interface:
+  display_name: "Remix Delivery"
+  short_description: "Verify sync and fit MP3 or MP4 to a transfer budget"
+  default_prompt: "$remix-deliver להכין גרסת וידאו עד 30 מגה ולבדוק משקל וסנכרון."

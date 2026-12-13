@@ -1,0 +1,4 @@
+interface:
+  display_name: "Remix Intake"
+  short_description: "Prepare sources and estimate tempo, phase and key"
+  default_prompt: "$remix-intake לנתח את הקצב והסולם של ההקלטות ולמצוא נקודות חיבור."

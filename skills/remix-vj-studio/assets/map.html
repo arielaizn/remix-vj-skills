@@ -1,0 +1,55 @@
+<!doctype html><html dir="rtl" lang="he"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>@@TITLE@@ · מפת האזנה</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#fffaf0;background:#090c11;font-family:Arial, sans-serif;line-height:1.55}
+main{width:min(1130px,92%);margin:auto;padding:32px 0 78px}
+header,.spread,.playbar,.top{display:flex;align-items:center;justify-content:space-between;gap:16px}
+header{font-size:15px;color:#abc1cc;padding-bottom:17px;border-bottom:1px solid #30414d}
+label,#title,#now,header b,.num{color:#85dafa}h1,h2,h3,p{margin:0}h1{font-size:clamp(51px,8vw,100px);line-height:1;letter-spacing:-.018em}h2{font-size:30px;line-height:1.16;margin-bottom:14px;letter-spacing:-.03em}h3{font-size:20px}.spread{margin:34px 0 28px;align-items:end}
+.spread p{font-size:18px;color:#d9d6cd}
+.grid{display:grid;grid-template-columns:minmax(0,1.58fr) minmax(0,1fr);gap:36px}
+img{width:100%;display:block;aspect-ratio:16/9;object-fit:cover;border-radius:4px}
+.playbar{direction:ltr;margin:20px 0;gap:13px}
+button,input{font:inherit;cursor:pointer}button{background:none;border:0;color:inherit;padding:0}
+#play{background:#ffb374;color:#131922;min-width:49px;height:49px;border-radius:50%;font-size:19px}
+.track{flex:auto;height:56px;position:relative;display:flex;align-items:center;justify-content:space-between;gap:1px}
+i{background:#50677a;flex:1;max-width:3px;border-radius:1px}
+#seek{position:absolute;inset:0;margin:0;width:100%;opacity:0}
+.track:focus-within,button:focus-visible{outline:2px solid #85dafa;outline-offset:4px}
+time,#now,.num,header span{font-family:monospace;direction:ltr;font-variant-numeric:tabular-nums;font-size:14px}
+#text,.notes p{font-size:17px;color:#c7d0d6}
+#title{font-size:23px;margin-bottom:8px}
+nav{border-top:1px solid #33414e}
+nav button{display:flex;gap:18px;align-items:center;text-align:right;width:100%;min-height:49px;padding:10px 6px;border-bottom:1px solid #25333e;font-size:17px}
+nav time{color:#a0bbce}nav button:hover{background:#14212b}nav button[aria-current=true],nav button[aria-current=true] time{color:#ffb374}nav button[aria-current=true]::after{content:'◀︎';margin-inline-start:auto;font-size:12px}
+.notes{margin-top:44px;padding-top:35px;border-top:1px solid #394550}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:25px 42px}.two h3{color:#ffb374;margin-bottom:6px}footer{margin-top:32px;color:#a0b2bf;font-size:14px}
+@media(max-width:750px){.grid,.two{grid-template-columns:1fr;gap:22px} .spread{display:block;margin:24px 0 18px}.spread p{margin-top:8px}header span{font-size:12px}.track{gap:0}main{padding-top:19px}.playbar{margin:12px 0}.notes{margin-top:26px}.two{gap:18px}#play{min-width:44px;height:44px}}
+</style>
+<main>
+<header><b>מפת האזנה לרמיקס</b><span>@@BPM@@ BPM · @@TIME@@</span></header>
+<div class="spread"><h1>@@TITLE@@</h1><p>בחירת קטע מפעילה את הנגן</p></div>
+<div class="grid">
+<section><img id="art" alt="תמונה מתוך הווידאו בנקודת ההאזנה הנבחרת">
+<audio id="audio" preload="metadata" src="data:audio/mpeg;base64,@@AUDIO@@"></audio>
+<div class="playbar"><button type="button" id="play" aria-label="ניגון">▶</button>
+<div class="track" id="track"><input type="range" id="seek" step=".05" min="0" max="@@DURATION@@" aria-label="מיקום בשיר"></div>
+<time id="now">0:00</time></div>
+<h2 id="title"></h2><p id="text"></p></section>
+<nav aria-label="בחירת קטע להשמעה"></nav></div>
+</main>
+<script>
+const C=@@CHAPTERS@@, W=@@WAVE@@, el=id=>document.getElementById(id), a=el('audio'), p=el('play'), s=el('seek');
+let cur=-1;
+const bars=W.map(y=>{let x=document.createElement('i');x.style.height=y+'%';el('track').appendChild(x);return x});
+const btn=C.map((c,i)=>{let x=document.createElement('button');x.innerHTML='<time></time><span></span>';x.firstChild.textContent=c.dt;x.lastChild.textContent=c.title;x.onclick=()=>{a.currentTime=c.t+.01;paint();a.play()};document.querySelector('nav').appendChild(x);return x});
+function paint(){
+ let t=a.currentTime, i=C.reduce((k,c,j)=>c.t<=t?j:k,0);
+ if(i!==cur){cur=i;el('art').src=C[i].pic;el('title').textContent=C[i].title;el('text').textContent=C[i].body;btn.forEach((x,j)=>x.setAttribute('aria-current',String(i===j)))}
+ el('now').textContent=Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');s.value=t;
+ bars.forEach((x,i)=>x.style.backgroundColor=i/W.length*@@DURATION@@<=t?'#ffad6b':'');
+}
+s.oninput=()=>{a.currentTime=Number(s.value);paint()};
+p.onclick=()=>{if(a.paused)a.play();else a.pause()};
+a.onplay=()=>{p.textContent='Ⅱ';p.setAttribute('aria-label','השהיה')};a.onpause=()=>{p.textContent='▶';p.setAttribute('aria-label','ניגון')};a.ontimeupdate=paint;paint();
+</script></html>
