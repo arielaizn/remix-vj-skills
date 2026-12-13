@@ -1,4 +1,4 @@
 interface:
   display_name: "Remix Arrangement"
   short_description: "Arrange beat-aligned phrases and mix a stereo master"
-  default_prompt: "$remix-arrange לבנות דיאלוג בין שני קולות ולהוסיף בס ותופים חדשים."
+  default_prompt: "$remix-arrange לשמור על סדר השירים ולבנות מעבר מוזיקלי בין כל זוג שירים עוקב."

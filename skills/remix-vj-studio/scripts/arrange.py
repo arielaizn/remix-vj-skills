@@ -1,13 +1,27 @@
 """Beat-grid project format, optional stem separation and editable clip mixer."""
 
+from collections import Counter
 from media import *
 from analyze import analyze, rms
+from sequence import track_id, source_ids, entries, ordered_sketch, sync_chapters
 import sys
 import engine as synth
 from scipy.ndimage import maximum_filter1d, uniform_filter1d
 
 
 def separate(job):
+    plan = job / "plan.json"
+    if plan.is_file():
+        order = source_ids(json.loads(load(plan)))
+    else:
+        # Legacy hand-prepared jobs may contain just a.wav, b.wav, ... without a plan.
+        order = []
+        while (job / f"{track_id(len(order))}.wav").is_file():
+            order.append(track_id(len(order)))
+        need(len(order) >= 2, "Provide an initialized job or consecutive a.wav, b.wav, ...")
+    paths = [job / f"{n}.wav" for n in order]
+    for path in paths:
+        need(path.is_file(), f"Missing source: {path}")
     # Pass a separate interpreter when the audio model needs a different Python.
     py = os.environ.get("DEMUCS_PYTHON", sys.executable)
     run(
@@ -25,8 +39,7 @@ def separate(job):
         os.getenv("DEMUCS_DEVICE", "cpu"),
         "-o",
         job / "separated",
-        job / "a.wav",
-        job / "b.wav",
+        *paths,
     )
 
 
@@ -36,11 +49,22 @@ def init(
     bpm=128,
     source_bpms=None,
     offsets=None,
-    shift=(0, 0),
+    shift=None,
     stems=False,
     profile="custom",
 ):
     need(50 <= bpm <= 240, "Target tempo outside 50–240 BPM")
+    sources = list(sources)
+    count = len(sources)
+    need(count >= 2, "Provide at least two audio sources followed by the job directory")
+    need(profile != "water-fire" or count == 2, "Water & Fire requires exactly two sources")
+    for option, values in [("source-bpms", source_bpms), ("offsets", offsets), ("shift", shift)]:
+        if values is not None:
+            need(len(values) == count, f"--{option} needs {count} values in input order")
+            need(all(math.isfinite(x) for x in values), f"Invalid --{option} value")
+    if shift is None:
+        shift = [0] * count
+    need(all(abs(x) <= 24 for x in shift), "Transposition outside ±24 semitones")
     job.mkdir(parents=True, exist_ok=False)
     settings = {}
     if profile == "water-fire":
@@ -49,9 +73,10 @@ def init(
         offsets = (0.176, 0.003)
         shift = (-2, 2)
         stems = True
-    for i, n in enumerate("ab"):
+    for i, source in enumerate(sources):
+        n = track_id(i)
         path = job / (n + ".wav")
-        prepare(sources[i], path)
+        prepare(source, path)
         r = analyze(path)
         save(job / (n + ".analysis.json"), r)
         if profile == "water-fire":
@@ -68,15 +93,12 @@ def init(
             shift=shift[i],
             usable=math.floor((r["seconds"] - off) * tempo / 60),
         )
-    if stems:
-        separate(job)
-    block = min(16, 4 * (min(x["usable"] for x in settings.values()) // 16))
-    need(block >= 4 or profile == "water-fire", "Starter needs 16 usable beats per source")
+
     plan = dict(
         profile=profile,
         bpm=bpm,
         sources=settings,
-        beats=block * 4,
+        beats=0,
         clips=[],
         drums=[],
         bass=[],
@@ -101,7 +123,13 @@ def init(
                 ]
             ],
         )
+    elif count >= 3:
+        ordered_sketch(plan, stems)
+        entries(plan)
     else:
+        block = min(16, 4 * (min(x["usable"] for x in settings.values()) // 16))
+        plan["beats"] = block * 4
+        need(block >= 4, "Two-song starter needs 16 usable beats per source")
         for i, n in enumerate("abab"):
             at = i * block
             other = "b" if n == "a" else "a"
@@ -121,6 +149,8 @@ def init(
             plan["chapters"].append(dict(beat=at, title=f"Section {i+1} · {n.upper()}"))
         plan["drums"] = [dict(at=block, beats=block * 3, db=-7)]
     save(job / "plan.json", plan)
+    if stems:
+        separate(job)
     print(job / "plan.json")
     return plan
 
@@ -183,7 +213,10 @@ def finish(x):
 def mix(job, render):
     plan = json.loads(load(job / "plan.json"))
     if plan.get("profile") == "water-fire":
+        need(source_ids(plan) == ["a", "b"], "Water & Fire requires exactly A and B")
         return water(job, render)
+    timeline = entries(plan)
+    sync_chapters(plan, timeline)
     need(
         not render.exists() or not any(render.iterdir()),
         "Use an empty output directory to preserve previous edits",
@@ -212,14 +245,11 @@ def mix(job, render):
         buses[bus][i : i + n] += y[:n] * synth.db(vol) * np.sqrt([1 - pan, 1 + pan])
 
     with tempfile.TemporaryDirectory(dir=render) as folder:
+        remaining = Counter(c["source"] for c in plan["clips"])
         ready = {}
         for c in plan["clips"]:
             key = c["source"]
             n, _, stem = key.partition(".")
-            need(
-                n in ["a", "b"] and stem in ["", "vocals", "drums", "bass", "other"],
-                "Unknown source or stem",
-            )
             spec = plan["sources"][n]
             ratio = spec["bpm"] / bpm
             need(
@@ -232,16 +262,30 @@ def mix(job, render):
                     if stem
                     else job / (n + ".wav")
                 )
-                dst = Path(folder) / (key + ".wav")
-                warp(src, dst, ratio, spec["shift"], stem == "vocals", stem == "drums")
-                ready[key] = dst
+                shift = 0 if stem == "drums" else spec["shift"]
+                if abs(ratio - 1) < 1e-7 and shift == 0:
+                    ready[key] = (src, 1)
+                else:
+                    # Leave peak headroom inside Rubber Band. Restore gain before clip RMS.
+                    quiet = Path(folder) / ".input.wav"
+                    dst = Path(folder) / (key + ".wav")
+                    ff("-i", src, "-af", "volume=0.25", "-c:a", "pcm_f32le", quiet)
+                    warp(quiet, dst, ratio, shift, stem == "vocals", stem == "drums")
+                    quiet.unlink()
+                    ready[key] = (dst, 4)
             start = round((c["start"] * q + spec["offset"] * ratio) * SR)
             length = idx(c["beats"])
             need(
                 start >= 0 and length > 0 and c["at"] + c["beats"] <= beats + 1e-5,
                 "Clip outside plan",
             )
-            x, s = sf.read(ready[key], start=start, frames=length, dtype="float32", always_2d=True)
+            path, restore = ready[key]
+            x, s = sf.read(path, start=start, frames=length, dtype="float32", always_2d=True)
+            remaining[key] -= 1
+            if restore != 1:
+                x *= restore
+                if remaining[key] == 0:
+                    path.unlink()
             need(
                 s == SR and x.shape[1] == 2 and len(x) >= length - 4 and len(x) > 0,
                 f"Check duration and sample rate of {key}",
@@ -291,3 +335,4 @@ def mix(job, render):
     need(rms(master) > 0.001 and np.isfinite(master).all(), "Silent or invalid mix")
     sf.write(render / "remix.wav", master, SR, subtype="PCM_24")
     save(render / "plan.json", plan)
+    save(render / "entries.json", timeline)

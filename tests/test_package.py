@@ -42,6 +42,25 @@ class Package(unittest.TestCase):
         with self.assertRaises(ValueError):
             cues(12, curves, 120, 30, [[3, 0, 0, 1, 1, 1]])
 
+    def test_upgrade(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            dest = tmp / "skills"
+            install = [sys.executable, ROOT / "install.py", "--dest", dest]
+            sp.run(install, check=True)
+            old = dest / "remix-arrange/SKILL.md"
+            old.write_text("custom notes", encoding="utf8")
+            other = dest / "unrelated"
+            other.touch()
+            sp.run([*install, "--upgrade"], check=True)
+            (backup,) = tmp.glob("remix-vj-backup-*")
+            self.assertEqual((backup / "remix-arrange/SKILL.md").read_text(), "custom notes")
+            self.assertEqual(
+                old.read_bytes(), (ROOT / "skills/remix-arrange/SKILL.md").read_bytes()
+            )
+            self.assertTrue(other.exists())
+            self.assertEqual(len(list(backup.glob("*/SKILL.md"))), 7)
+
     def test_installed_demo(self):
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)

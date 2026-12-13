@@ -1,4 +1,4 @@
 interface:
   display_name: "Remix & VJ Studio"
-  short_description: "Build a two-track remix and synchronized VJ"
-  default_prompt: "$remix-vj-studio להפיק משני שירים רמיקס עם קובץ קטן לשיתוף וקליפ VJ מסונכרן."
+  short_description: "Mix songs in the supplied order with synchronized VJ"
+  default_prompt: "$remix-vj-studio לשלב את כל השירים לפי סדר הקישורים ולהכין רמיקס וקליפ VJ מסונכרן."

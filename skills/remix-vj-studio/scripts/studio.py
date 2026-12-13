@@ -6,6 +6,7 @@ from arrange import init, mix, water_score, separate
 from visual import *
 from analyze import analyze
 from engine import synth, kick, clap
+from sequence import track_id, entry_scenes
 
 
 def fixture(path, melody):
@@ -21,8 +22,16 @@ def fixture(path, melody):
     sf.write(path, y, s)
 
 
-def demo(job):
+def demo(job, tracks=2):
+    need(tracks >= 2, "Use at least two demo tracks")
     job.mkdir(parents=True, exist_ok=False)
+    if tracks > 2:
+        paths = []
+        for i in range(tracks):
+            paths.append(job / f"song-{track_id(i)}.wav")
+            fixture(paths[-1], [57 + i % 12, 62 + i % 12, 65 + i % 12, 69 + i % 12])
+        init(job / "project", paths, 120, [120] * tracks, [0] * tracks)
+        return
     a, b = job / "keys.wav", job / "reply.wav"
     fixture(a, [62, 65, 69, 72])
     fixture(b, [74, 69, 67, 65])
@@ -52,6 +61,13 @@ def pipeline(job, dest, backend, mb, height, fps, title):
     wav = dest / "remix.wav"
     video = dest / "vj.mp4"
     reports = {"wav": check(wav)}
+    scenes = plan.get("scenes")
+    if not special:
+        plan = json.loads(load(dest / "plan.json"))
+        reports["entries"] = json.loads(load(dest / "entries.json"))
+        if scenes is None and "source_order" in plan:
+            scenes = entry_scenes(reports["entries"])
+            save(dest / "scenes.json", scenes)
     for k in [128, 320]:
         reports[str(k)] = mp3(wav, dest / f"remix-{k}.mp3", k, title)
     reports["full"] = render(
@@ -62,7 +78,7 @@ def pipeline(job, dest, backend, mb, height, fps, title):
         height,
         fps,
         dest,
-        plan.get("scenes"),
+        scenes,
         dest / "show.bin" if special else None,
     )
     if mb:
@@ -79,7 +95,7 @@ def main():
     def command(name, summary, *params):
         s = sub.add_parser(name, help=summary)
         for param in params:
-            s.add_argument(param, type=str if param in ["a", "b", "source"] else Path)
+            s.add_argument(param, type=str if param == "source" else Path)
         return s
 
     def screen(s):
@@ -93,13 +109,17 @@ def main():
     command("doctor", "Show detected tools")
     command("analyze", "Read a file or media URL and write JSON", "source", "out")
     command("ingest", "Convert a file or media URL to stereo WAV", "source", "out")
-    s = command("init", "Normalize, analyze and create editable plan", "a", "b", "job")
+    s = command("init", "Prepare two or more songs in the supplied order")
+    s.add_argument(
+        "sources", nargs="+", metavar="SOURCE", help="files or individual URLs, in order"
+    )
+    s.add_argument("job", type=Path, help="new project directory after the last source")
     s.add_argument("--profile", choices=["custom", "water-fire"], default="custom")
     s.add_argument("--stems", action="store_true")
     s.add_argument("--bpm", type=float, default=128)
-    s.add_argument("--source-bpms", nargs=2, type=float)
-    s.add_argument("--offsets", nargs=2, type=float)
-    s.add_argument("--shift", nargs=2, type=float, default=(0, 0))
+    s.add_argument("--source-bpms", nargs="+", type=float)
+    s.add_argument("--offsets", nargs="+", type=float)
+    s.add_argument("--shift", nargs="+", type=float)
     command("separate", "Separate stems for an initialized job", "job")
     command("mix", "Produce stereo WAV and per-bus envelopes", "job", "out")
     s = command("mp3", "Encode and verify stereo MP3", "audio", "out")
@@ -124,12 +144,14 @@ def main():
             (
                 "Mix and export a project"
                 if name == "run"
-                else "Run offline with two synthesized tracks"
+                else "Run offline with synthesized tracks"
             ),
             *(["job", "out"] if name == "run" else ["out"]),
         )
+        if name == "demo":
+            s.add_argument("--tracks", type=int, default=2)
         screen(s)
-        budget(s, 30 if name == "run" else 1.5)
+        budget(s, 30 if name == "run" else None)
         s.add_argument("--title", default="Remix")
     a = p.parse_args()
     op = a.task
@@ -153,7 +175,7 @@ def main():
     elif op == "ingest":
         prepare(a.source, a.out)
     elif op == "init":
-        init(a.job, (a.a, a.b), a.bpm, a.source_bpms, a.offsets, a.shift, a.stems, a.profile)
+        init(a.job, a.sources, a.bpm, a.source_bpms, a.offsets, a.shift, a.stems, a.profile)
     elif op == "separate":
         need(not (a.job / "separated").exists(), "Stem folder exists. Use a new job.")
         separate(a.job)
@@ -183,7 +205,9 @@ def main():
         listening(a.audio, a.video, a.out, json.loads(load(a.plan)), a.title)
     else:
         if op == "demo":
-            demo(a.out)
+            demo(a.out, a.tracks)
+            if a.mb is None:
+                a.mb = 1.5 if a.tracks == 2 else 0.6 * a.tracks
             a.job = a.out / "project"
             a.out = a.out / "exports"
         pipeline(a.job, a.out, a.backend, a.mb, a.height, a.fps, a.title)
